@@ -35,5 +35,14 @@ logs/
 *.gz
 *.tgz
 kraft-combined-logs/
+
+# LaTeX (docs/report.tex) : seuls le .tex, les figures et report.pdf sont versionnés
+*.aux
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
 ivy2/
 .ivy2/

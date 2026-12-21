@@ -1,0 +1,718 @@
+% Real-Time Flight Telemetry Streaming for Air Traffic Control
+% LaTeX version of docs/report.md. Every figure is generated from docs/runs/run1-bad5a0/ by
+% scripts/generate_report_figures.py. Build: latexmk -pdf report.tex (or pdflatex twice), from docs/.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{float}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------- placeholders
+\newcommand{\reportauthor}{Saadi Dit Saada Yanis, Xu Nic, Huynh Lana}
+\newcommand{\repourl}{\url{https://github.com/YanisWK/atc-telemetry-streaming}}
+
+% ---------------------------------------------------------------- style
+\definecolor{accent}{HTML}{0072B2}
+\definecolor{codebg}{HTML}{F6F6F6}
+% Monospaced identifiers; a line may break after an underscore (long names like
+% positions_distinct_event_id would otherwise overflow).
+\newcommand{\code}[1]{{\ttfamily\def\_{\textunderscore\allowbreak}#1}}
+\newcommand{\num}[1]{#1}
+\captionsetup{font=small,labelfont=bf,skip=4pt}
+\setlist{itemsep=2pt,topsep=3pt}
+\lstset{basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},frame=single,framerule=0pt,
+        columns=fullflexible,keepspaces=true,breaklines=true,showstringspaces=false,
+        xleftmargin=4pt,xrightmargin=4pt,aboveskip=6pt,belowskip=6pt}
+\hypersetup{pdftitle={Real-Time Flight Telemetry Streaming for Air Traffic Control},
+            pdfsubject={Streaming Data Processing},pdfkeywords={Kafka, Spark Structured Streaming, idempotence}}
+\setlength{\parskip}{3pt}
+\setlength{\emergencystretch}{1.5em}  % lets lines with long identifiers break instead of overflowing
+
+\begin{document}
+
+% ---------------------------------------------------------------- title block
+\begin{center}
+  {\LARGE\bfseries Real-Time Flight Telemetry Streaming for Air Traffic Control\par}
+  \vspace{4pt}
+  {\large A Zero-Cost, Idempotent Pipeline with Kafka and Spark Structured Streaming\par}
+  \vspace{10pt}
+  {\reportauthor}\\[2pt]
+  Master 2 DCI --- Universit\'e Paris Cit\'e \quad$\cdot$\quad Streaming Data Processing\\[2pt]
+  December 2026 \quad$\cdot$\quad \repourl
+\end{center}
+
+\begin{abstract}
+\noindent
+Air traffic controllers must notice within seconds when an aircraft squawks an emergency code
+(7500 unlawful interference, 7600 radio failure, 7700 general emergency) or loses altitude abruptly. We
+present an end-to-end streaming pipeline that ingests onboard telemetry (position, altitude, ground speed,
+vertical rate, squawk), validates it, routes malformed records to a dead-letter queue (DLQ), computes
+per-aircraft event-time windows under a watermark, raises alerts, and serves them on a live dashboard.
+The system costs nothing to run: it relies only on open-source components (Apache Kafka in KRaft mode,
+Spark Structured Streaming, PostgreSQL/TimescaleDB, Streamlit), runs locally with Docker Compose or inside a
+free Google Colab VM, and needs no paid API. Its default data source is a deterministic simulator with
+controlled fault injection; an optional key-free OpenSky source is available. In the reference run
+\code{run1-bad5a0}, all 3{,}601 unique positions were stored exactly once, including 79 injected duplicates;
+all 16 invalid messages reached the DLQ, with a correct reason for each of the 7 variants; the single event
+arriving 10 minutes late was flagged and kept out of every window; and 35 alert emissions were consolidated
+into 8 alerts. A full replay with a fresh checkpoint left every database table unchanged
+(\code{idempotent: true}). The observed ingest-to-database latency was p50 = 10{,}559.3\,ms,
+p95 = 16{,}752.8\,ms and p99 = 21{,}130.7\,ms.
+\end{abstract}
+
+\tableofcontents
+
+% =====================================================================================================
+\section{Problem Statement}
+
+\subsection{Context}
+Aircraft broadcast state vectors (ADS-B) roughly once per second. A controller-facing system must turn this
+stream into decisions: \emph{which aircraft is in trouble, now?} The data has the usual streaming problems:
+\begin{itemize}
+  \item \textbf{duplicates}: retransmissions and replays;
+  \item \textbf{disorder and lateness}: network delays, buffered uplinks;
+  \item \textbf{corrupt or invalid records}: truncated payloads, wrong types, out-of-range values;
+  \item \textbf{reprocessing}: crashes, restarts, deliberate backfills.
+\end{itemize}
+
+\subsection{Requirements}
+\begin{table}[H]
+  \centering\small
+  \caption{Requirements.}
+  \label{tab:requirements}
+  \begin{tabular}{@{}lp{0.85\linewidth}@{}}
+    \toprule
+    ID & Requirement \\
+    \midrule
+    R1 & Detect emergency squawks (7500/7600/7700) and abrupt altitude changes per aircraft, in event time. \\
+    R2 & Never let an invalid record stop the stream; keep it, with a diagnosable reason. \\
+    R3 & Handle duplicates and late events with explicit, documented semantics. \\
+    R4 & Produce identical stored results if any part of the pipeline runs twice. \\
+    R5 & Zero cost: open-source software, local or free-tier execution, no paid or keyed API, no hard-coded secrets. \\
+    R6 & Be reproducible end to end from a single notebook. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Contributions}
+\begin{enumerate}
+  \item A reference architecture that separates a stateless validation/storage query from a stateful
+        windowing/alerting query, each with its own checkpoint.
+  \item A \textbf{replay-stable lateness rule}: lateness is measured from attributes stored in Kafka (broker
+        \code{LogAppendTime} minus event time) rather than from arrival order. Together with
+        duplicate-insensitive aggregates, this makes reprocessing deterministic.
+  \item Idempotent sinks for every PostgreSQL table, with a clear separation from the at-least-once Kafka
+        egress topics.
+  \item A self-validating experimental harness: a fault-injection manifest serves as ground truth for
+        automated checks and for an idempotence experiment.
+\end{enumerate}
+
+% =====================================================================================================
+\section{System Architecture}
+
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}[>=Stealth, font=\small,
+      box/.style={draw, rounded corners=2pt, align=center, minimum height=1.25cm, minimum width=3.5cm,
+                  inner sep=4pt, fill=white},
+      store/.style={box, fill=accent!8},
+      lbl/.style={font=\footnotesize, align=center, fill=white, inner sep=1.5pt}]
+    % column 1-2: sources and input topic
+    \node[box]   (prod) at (0,0)     {\textbf{Producer}\\simulator / replay /\\OpenSky (optional)};
+    \node[store] (raw)  at (6,0)     {\textbf{Kafka}\\\code{atc.telemetry.raw}\\6 partitions, key \code{icao24}};
+    % column 3: Spark queries
+    \node[box]   (qa)   at (11.5,2)  {\textbf{Query A} (stateless)\\\code{positions\_dlq}\\parse + validate};
+    \node[box]   (qb)   at (11.5,-2) {\textbf{Query B} (stateful)\\\code{metrics\_alerts}\\watermark, 1-min windows};
+    % column 4: sinks
+    \node[store] (dlq)  at (18,4)    {\textbf{Kafka}\\\code{atc.telemetry.dlq}};
+    \node[store] (pg)   at (18,0)    {\textbf{PostgreSQL /}\\\textbf{TimescaleDB}};
+    \node[store] (al)   at (18,-4)   {\textbf{Kafka}\\\code{atc.alerts}};
+    % column 5: consumers
+    \node[box]   (ui)   at (23.5,0)  {\textbf{Consumers}\\Streamlit dashboard,\\validation, notebook};
+    \draw[->] (prod) -- node[lbl, above=4pt] {idempotent\\\code{acks=all}} (raw);
+    \draw[->] (raw.north) |- (qa.west);
+    \draw[->] (raw.south) |- (qb.west);
+    \draw[->] (qa.north) |- node[lbl, pos=0.75, above] {invalid (envelope)} (dlq.west);
+    \draw[->] (qa.east) -| node[lbl, pos=0.3, above] {positions, DLQ rows (\code{DO NOTHING})} (pg.north);
+    \draw[->] (qb.east) -| node[lbl, pos=0.3, below] {windows, alerts (upserts)} (pg.south);
+    \draw[->] (qb.south) |- node[lbl, pos=0.75, below] {alerts (at-least-once)} (al.west);
+    \draw[->] (pg) -- (ui);
+  \end{tikzpicture}}
+  \caption{Pipeline architecture. Two independent Spark queries read the raw topic, each with its own
+           checkpoint. All PostgreSQL writes are idempotent; the Kafka egress topics are at-least-once.}
+  \label{fig:architecture}
+\end{figure}
+
+\subsection{Ingestion: Kafka in KRaft mode}
+Kafka 3.8 runs without ZooKeeper (KRaft, combined broker/controller). Three topics are used
+(Table~\ref{tab:topics}).
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Kafka topics.}
+  \label{tab:topics}
+  \begin{tabular}{@{}lclp{0.42\linewidth}@{}}
+    \toprule
+    Topic & Partitions & Key & Purpose \\
+    \midrule
+    \code{atc.telemetry.raw} & 6 & \code{icao24} & Raw telemetry. Keying by aircraft keeps each aircraft's messages ordered within one partition. \\
+    \code{atc.telemetry.dlq} & 1 & original key & Invalid records in an envelope (\code{error\_reason}, source partition/offset, raw value). \\
+    \code{atc.alerts} & 3 & \code{icao24} & Alert notifications for downstream consumers. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The raw topic uses \code{message.timestamp.type=LogAppendTime}. The broker stamps each record on append,
+so the ingestion timestamp does not depend on the producer's clock and is persisted with the record. The
+producer is idempotent (\code{enable.idempotence=true}, \code{acks=all}), which removes duplicates caused
+by network retries. Duplicates created deliberately at the application level remain, by design of the
+experiment.
+
+\subsection{Message schema}
+Messages are JSON, validated against a versioned JSON Schema (\code{schemas/telemetry\_v1.schema.json}).
+The key fields are:
+\begin{itemize}
+  \item \code{event\_id}: a UUIDv5 of \code{icao24:event\_time\_ms}, i.e.\ a deterministic deduplication key;
+  \item \code{icao24}: the transponder address, also the partition key;
+  \item \code{event\_time\_ms}: the event time;
+  \item the physical quantities: position, altitude, speed, heading, vertical rate;
+  \item \code{squawk}: four octal digits;
+  \item \code{schema\_version}: used to evolve the schema.
+\end{itemize}
+
+\subsection{Processing: Spark Structured Streaming}
+Two queries read the raw topic independently.
+
+\paragraph{Query A --- \code{positions\_dlq} (stateless).}
+\code{from\_json} (PERMISSIVE) is followed by an ordered list of validation rules
+(Table~\ref{tab:validation}); the first failing rule yields \code{error\_reason}.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Validation rules of Query A, in evaluation order.}
+  \label{tab:validation}
+  \begin{tabular}{@{}rl@{\qquad}rl@{}}
+    \toprule
+    \# & Rule & \# & Rule \\
+    \midrule
+    1 & \code{EMPTY\_PAYLOAD}               & 6  & \code{INVALID\_ICAO24} \\
+    2 & \code{MALFORMED\_JSON}              & 7  & \code{INVALID\_SQUAWK} \\
+    3 & \code{UNSUPPORTED\_SCHEMA\_VERSION} & 8  & \code{OUT\_OF\_RANGE:<field>} \\
+    4 & \code{MISSING\_OR\_INVALID\_TYPE:<field>} & 9 & \code{KEY\_MISMATCH} \\
+    5 & \code{INVALID\_EVENT\_ID}           & 10 & \code{EVENT\_TIME\_IN\_FUTURE} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\noindent Inside \code{foreachBatch}, valid rows are written to \code{aircraft\_positions} with
+\code{INSERT \dots{} ON CONFLICT DO NOTHING} on \code{(event\_id, event\_time)}. Invalid rows go both to the
+DLQ topic and to \code{dlq\_messages}, keyed by their source \code{(topic, partition, offset)}.
+
+\paragraph{Query B --- \code{metrics\_alerts} (stateful).}
+Valid rows whose lateness exceeds the allowed bound are discarded first; the remaining rows get
+\code{withWatermark(event\_time, allowed\_lateness)}. They are then grouped into 1-minute tumbling windows per
+\code{icao24}. Every aggregate is \textbf{duplicate-insensitive}: \code{min}/\code{max} of altitude,
+$\max|\text{vertical rate}|$, \code{max} of ground speed, \code{collect\_set} of emergency squawks, and
+\code{approx\_count\_distinct(event\_id)}. The output mode is \emph{update}. In each micro-batch,
+\code{foreachBatch}:
+\begin{enumerate}
+  \item upserts the windows into \code{flight\_metrics\_1m};
+  \item derives the alerts, one per (aircraft, type, window), with
+        $\text{\code{alert\_id}} = \operatorname{sha256}(\text{\code{icao24}} \mid \text{type} \mid \text{\code{window\_start}})$;
+  \item upserts them into \code{alerts}, without overwriting \code{first\_detected\_at} or \code{acknowledged};
+  \item publishes them to \code{atc.alerts}.
+\end{enumerate}
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Alert rules, evaluated per aircraft and 1-minute window.}
+  \label{tab:alert-rules}
+  \begin{tabular}{@{}lp{0.56\linewidth}c@{}}
+    \toprule
+    Type & Condition on a window & Severity \\
+    \midrule
+    \code{SQUAWK\_7500} & at least one message with squawk 7500 & CRITICAL \\
+    \code{SQUAWK\_7700} & at least one message with squawk 7700 & CRITICAL \\
+    \code{SQUAWK\_7600} & at least one message with squawk 7600 & HIGH \\
+    \code{ALTITUDE\_EXCURSION} & $\text{max\_alt} - \text{min\_alt} \geq 3000$\,ft \textbf{or} $\max|\text{vertical rate}| \geq 6000$\,ft/min & HIGH \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Storage and serving}
+PostgreSQL stores the following tables; with TimescaleDB, positions and windows become hypertables with
+retention policies.
+\begin{itemize}
+  \item \code{aircraft\_positions}: stored positions;
+  \item \code{flight\_metrics\_1m}: per-aircraft 1-minute windows;
+  \item \code{alerts}: consolidated alerts;
+  \item \code{dlq\_messages}: queryable copy of the DLQ;
+  \item \code{batch\_audit}: one row per micro-batch and run;
+  \item \code{query\_progress}: progress fed by a \code{StreamingQueryListener} (rows, trigger time,
+        \textbf{watermark}, rows dropped by the watermark, state size).
+\end{itemize}
+The view \code{v\_flight\_metrics\_status} exposes $\text{\code{is\_final}} = (\text{\code{window\_end}} \leq
+\text{current watermark})$. A Streamlit dashboard polls the database. It shows a red/orange alert banner, a
+map, KPIs, an acknowledgement action, the DLQ and the pipeline health. Its reference time is the latest event
+time received, so replays of old data remain readable.
+
+\subsection{Design alternatives considered}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Main design choices and rejected alternatives.}
+  \label{tab:alternatives}
+  \begin{tabular}{@{}p{0.25\linewidth}p{0.68\linewidth}@{}}
+    \toprule
+    Choice & Alternatives rejected and why \\
+    \midrule
+    Spark micro-batch & \textbf{Apache Flink}: lower latency, but heavier operationally and a less mature Python API. \textbf{Spark continuous processing}: experimental, no aggregations. \\
+    \code{foreachBatch} upserts & \textbf{Spark JDBC sink}: no upsert, hence no idempotency. \textbf{Kafka transactional exactly-once}: not offered by Spark's Kafka sink. \\
+    PostgreSQL / TimescaleDB & \textbf{MongoDB}: SQL views and time predicates are more natural in PostgreSQL. \textbf{InfluxDB}: awkward with keyed upserts and acknowledgeable alerts. \\
+    JSON Schema with a version field & \textbf{Avro + Schema Registry}: the natural next step, at the cost of an extra service. \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+% =====================================================================================================
+\section{Data Quality, Schema Validation and Late-Event Semantics}
+
+\subsection{Fault injection with ground truth}
+The producer wraps the simulator with an injector. Every injection is logged to a JSONL manifest that
+serves as ground truth:
+\begin{itemize}
+  \item \textbf{Duplicates} ($\approx$2\,\%): a byte-identical resend, delayed by 0--3\,s.
+  \item \textbf{Invalid records} ($\approx$0.5\,\%): seven variants are rotated: truncated JSON, missing
+        \code{lat}, \code{lat} out of range, non-octal squawk, invalid \code{icao24}, altitude as text,
+        unknown schema version.
+  \item \textbf{One late event}: it reuses the identity of a real aircraft, with \code{event\_time} moved back
+        10 minutes, and is emitted ``now''.
+  \item \textbf{Scenario anomalies}: at t+20\,s 7700, at t+35\,s a rapid descent at $-8000$\,ft/min, at t+60\,s
+        7600, at t+90\,s 7500. Random anomalies can also occur.
+\end{itemize}
+
+\subsection{Lateness: a replay-stable definition}
+A record is \emph{late} when
+\begin{equation}
+  \text{\code{kafka\_ts}} - \text{\code{event\_time}} > \text{\code{allowed\_lateness}},
+\end{equation}
+where \code{kafka\_ts} is the broker's \code{LogAppendTime}. Late records are:
+\begin{itemize}
+  \item \textbf{stored} in \code{aircraft\_positions} with \code{is\_late = true}, so they remain auditable
+        and can be backfilled in batch;
+  \item \textbf{excluded} from Query B \emph{before} the watermark.
+\end{itemize}
+The watermark uses the same bound. It limits state size and decides when a window becomes final.
+
+The usual alternative relies only on the watermark to drop late data. Its outcome depends on arrival order
+and micro-batch boundaries: in a fresh replay, the first micro-batch has no watermark yet and would include
+the late record. Our rule depends only on values persisted in Kafka, so live processing and any replay give
+the same verdict.
+
+\subsection{When is a result final?}
+\begin{table}[H]
+  \centering\small
+  \caption{Finality of each output.}
+  \label{tab:finality}
+  \begin{tabular}{@{}lp{0.3\linewidth}p{0.45\linewidth}@{}}
+    \toprule
+    Output & Final when & Why \\
+    \midrule
+    Positions & at insert & rows are immutable \\
+    Windows & $\text{\code{window\_end}} \leq \text{watermark}$ & the watermark guarantees no further update \\
+    Alerts & as soon as they are emitted & every aggregate is monotone (min/max can only widen, sets can only grow), so a provisional alert can never be invalidated \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+\noindent Because alerts are final from their first emission, they can be raised early, which is what a
+controller needs.
+
+% =====================================================================================================
+\section{Experimental Setup and Colab Reproducibility}
+
+\subsection{Environment}
+The reference run executed the notebook \code{notebooks/atc\_pipeline\_colab.ipynb} in Google Colab, in
+\emph{embedded} mode. The notebook installs Java~17, Kafka~3.8.1 (KRaft) and PostgreSQL inside the VM
+(TimescaleDB is not packaged there; the DDL falls back to plain tables). Spark~3.5.3 runs in \code{local[*]}
+mode. Every cell is idempotent. Secrets are never written in the notebook: the PostgreSQL password comes from
+the environment, a Colab secret, or a random per-session value, and is only printed as \code{***}.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Parameters of run \code{run1-bad5a0}.}
+  \label{tab:params}
+  \begin{tabular}{@{}lr@{}}
+    \toprule
+    Parameter & Value \\
+    \midrule
+    Aircraft & 15 \\
+    Producer duration & 240\,s \\
+    \code{ALLOWED\_LATENESS\_S} & 120 \\
+    Trigger interval & 5\,s \\
+    Starting offsets & earliest \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Kafka download fix}
+Preparing the run exposed a weakness in how Kafka was installed. The archive was downloaded under a global
+time limit and accepted on a size check alone, so a truncated \code{.tgz} could pass that check and only
+fail at extraction. The run needed a manual extraction cell as a workaround. The download cell now:
+\begin{enumerate}
+  \item tries \code{archive.apache.org} first, which keeps every Kafka release, and falls back to
+        \code{dlcdn.apache.org}, which serves only recent ones;
+  \item drops the global \code{--max-time} and aborts only on a stalled transfer
+        (\code{--speed-limit 10000 --speed-time 60});
+  \item checks the archive with \textbf{\code{gzip -t} before extraction};
+  \item deletes any partial archive or install directory on error, including \code{KeyboardInterrupt}, and
+        writes an \code{.install\_ok} marker only after a complete extraction;
+  \item can optionally read and fill a Google Drive cache (\code{KAFKA\_TGZ\_CACHE}) so later sessions skip
+        the download.
+\end{enumerate}
+The manual workaround cell was removed. The executed notebook is archived unchanged under
+\code{docs/runs/run1-bad5a0/}.
+
+\subsection{Validation harness}
+\code{scripts/validate\_pipeline.py} compares the database to the injection manifest. It runs eight blocking
+checks and one informational check, then exports \code{metrics.json} and CSV files. Cell~14 then runs the
+idempotence experiment of Section~\ref{sec:idempotence}. Unit tests cover the producer and the Spark
+transformations (as batch DataFrames). The streaming plan used by Query~B (watermark, update mode,
+\code{foreachBatch}) is exercised on a \code{rate} source. In this run, cell~9 reported \textbf{18 passed}
+(none skipped), so the streaming test ran too; on Windows, that test is skipped unless Hadoop's
+\code{winutils} (\code{HADOOP\_HOME}) is available.
+
+% =====================================================================================================
+\section{Evaluation and Results (\texorpdfstring{\code{run1-bad5a0}}{run1-bad5a0})}
+All figures below come from \code{docs/runs/run1-bad5a0/} (\code{metrics.json}, \code{idempotence.json}, CSV
+files, \code{injections.jsonl}). All nine validation checks passed.
+
+\subsection{Correctness}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Counts of run \code{run1-bad5a0} (\code{metrics.json}, \code{idempotence.json}, \code{injections.jsonl}).}
+  \label{tab:counts}
+  \begin{tabular}{@{}lp{0.55\linewidth}@{}}
+    \toprule
+    Metric & Result \\
+    \midrule
+    Raw messages in \code{atc.telemetry.raw} & 3{,}696 = 3{,}601 unique positions + 79 duplicates + 16 invalid \\
+    Stored positions & \textbf{3{,}601}, with \textbf{3{,}601} distinct \code{event\_id} values, \textbf{15} aircraft \\
+    Injected duplicates & \textbf{79}, each stored exactly once \\
+    Late event (+10\,min) & \textbf{1} injected, \textbf{1} flagged \code{is\_late} (measured lag 600{,}148\,ms), \textbf{0} contaminated windows \\
+    \code{rows\_dropped\_by\_watermark} & \textbf{0} \\
+    Windows & \textbf{75}, of which \textbf{30} final \\
+    \code{metrics\_checksum} ($\sum$ \code{n\_msgs}) & \textbf{3{,}599} \\
+    DLQ & \textbf{16/16} invalid messages, \textbf{7} distinct reasons \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Validation checks of \code{scripts/validate\_pipeline.py} (\code{metrics.json}). All nine pass.}
+  \label{tab:checks}
+  \begin{tabular}{@{}llc@{}}
+    \toprule
+    Check & Detail & Status \\
+    \midrule
+    Positions ingested & 3{,}601 positions, 15 aircraft & PASS \\
+    No duplicate stored & 3{,}601 rows / 3{,}601 distinct \code{event\_id} & PASS \\
+    Injected duplicates deduplicated & 79 injected, 79 found, each stored once & PASS \\
+    +10\,min event flagged late & 1/1 flagged \code{is\_late} & PASS \\
+    Late event excluded from windows & 0 contaminated windows & PASS \\
+    Invalid messages routed to DLQ & 16 in DLQ for 16 injected & PASS \\
+    Expected alerts present & all 4 expected alert types present & PASS \\
+    Micro-batches audited & 58 batches & PASS \\
+    Windows finalised by the watermark (informational) & 30/75 final windows & PASS \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Each injected invalid variant maps to exactly one DLQ reason (\code{injections.jsonl}, \code{dlq\_by\_reason.csv}).}
+  \label{tab:dlq}
+  \begin{tabular}{@{}llr@{}}
+    \toprule
+    Injected variant & DLQ reason & Count \\
+    \midrule
+    altitude as text & \code{MISSING\_OR\_INVALID\_TYPE:altitude\_ft} & 3 \\
+    invalid \code{icao24} & \code{INVALID\_ICAO24} & 3 \\
+    non-octal squawk & \code{INVALID\_SQUAWK} & 2 \\
+    truncated JSON & \code{MALFORMED\_JSON} & 2 \\
+    unknown schema version & \code{UNSUPPORTED\_SCHEMA\_VERSION} & 2 \\
+    \code{lat} out of range & \code{OUT\_OF\_RANGE:lat} & 2 \\
+    missing \code{lat} & \code{MISSING\_OR\_INVALID\_TYPE:lat} & 2 \\
+    \midrule
+    \multicolumn{2}{@{}l}{Total (7 reasons)} & 16 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/dlq_by_reason.pdf}
+  \caption{Messages routed to the dead-letter queue by error reason (\code{dlq\_by\_reason.csv}). All 16
+           injected invalid messages are present, spread over the 7 rotated variants.}
+  \label{fig:dlq}
+\end{figure}
+
+\subsection{Alerts and consolidation}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Consolidated alerts (\code{alerts.csv}) versus cumulative emissions (\code{batch\_audit.csv}).}
+  \label{tab:alerts}
+  \begin{tabular}{@{}lcp{0.4\linewidth}r@{}}
+    \toprule
+    Alert type & Severity & Aircraft / windows & Count \\
+    \midrule
+    \code{SQUAWK\_7700} & CRITICAL & SIM100 (scheduled), SIM111 (random, t+183\,s); 2 windows each & 4 \\
+    \code{SQUAWK\_7600} & HIGH & SIM102, 2 windows & 2 \\
+    \code{SQUAWK\_7500} & CRITICAL & SIM103, 1 window & 1 \\
+    \code{ALTITUDE\_EXCURSION} & HIGH & SIM101, 1 window & 1 \\
+    \midrule
+    \multicolumn{3}{@{}l}{Consolidated alerts (rows in \code{alerts})} & \textbf{8} \\
+    \multicolumn{3}{@{}l}{Cumulative emissions ($\sum$ \code{n\_alerts} over the 26 \code{metrics\_alerts} batches)} & \textbf{35} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Every alert expected from the manifest is present. The single altitude alert was triggered by the
+vertical-rate rule (8{,}000\,ft/min), not by the altitude-delta rule: its window shows a delta of only
+1{,}800\,ft. The aircraft started at 3{,}800\,ft and the simulator floors descents at 2{,}000\,ft.
+
+\code{batch\_audit.csv} records \textbf{35 cumulative alert emissions} across the 26 micro-batches of
+Query~B. In update mode, every batch that updates a window re-emits that window's alerts. The upsert on the
+deterministic \code{alert\_id} collapses them into 8 rows. The \code{atc.alerts} topic held exactly 35
+messages before the replay, which matches.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/alerts_summary.pdf}
+  \caption{Left: the 8 consolidated alerts by type, coloured by severity. Right: the 35 alert emissions
+           recorded in \code{batch\_audit.csv} collapse into 8 rows through the upsert on the deterministic
+           \code{alert\_id}.}
+  \label{fig:alerts}
+\end{figure}
+
+\subsection{Audit and latency}
+\begin{table}[htbp]
+  \centering\small
+  \caption{Micro-batch audit (\code{duration\_ms} from \code{batch\_audit.csv}, \code{trigger\_ms} from
+           \code{query\_progress.csv}) and ingest-to-database latency of on-time positions (\code{metrics.json}).}
+  \label{tab:audit}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Query & Micro-batches & Median \code{duration\_ms} & Median \code{trigger\_ms} \\
+    \midrule
+    \code{positions\_dlq} & 32 & 7{,}647.5 & 8{,}321 \\
+    \code{metrics\_alerts} & 26 & 7{,}851.5 & 9{,}045.5 \\
+    \midrule
+    Total & \textbf{58} & & \\
+    \bottomrule
+  \end{tabular}
+  \par\medskip
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    Latency percentile & p50 & p95 & p99 \\
+    \midrule
+    \code{ingest\_to\_db\_ms} & \textbf{10{,}559.3} & \textbf{16{,}752.8} & \textbf{21{,}130.7} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Query~B held at most 60 state rows. Median batch times of about 8\,s exceed the 5\,s trigger interval, so
+micro-batches ran back to back and the trigger interval did not bound latency. Given the very small volume
+(3{,}696 records in total), the most likely cause is fixed per-batch overhead rather than data volume: two
+independent Kafka reads, several Spark actions per batch, one PostgreSQL connection per partition. This run
+did not profile it. The p95 of 16.8\,s exceeds the 15\,s objective set in the design document for this
+environment.
+
+\code{batch\_audit.csv} also shows $\sum$ \code{n\_written} = 3{,}620 over the \code{positions\_dlq} batches,
+for 3{,}601 stored rows. Nineteen duplicates arrived in a different micro-batch than their original, so
+per-batch deduplication could not see them. The primary key absorbed them: \textbf{sink idempotency was
+exercised, not just assumed.}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/batch_duration_and_throughput.pdf}
+  \caption{Per-micro-batch \code{foreachBatch} duration (top), trigger execution time (middle) and input rows
+           (bottom) for both queries. Dotted lines are the medians; the dashed line is the 5\,s trigger
+           interval, which most batches exceed.}
+  \label{fig:batches}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/latency_percentiles.pdf}
+  \caption{Ingest-to-database latency percentiles of on-time positions (\code{metrics.json}). The dashed
+           line marks the 15\,s objective of the design document: p50 meets it, p95 and p99 do not.}
+  \label{fig:latency}
+\end{figure}
+
+% =====================================================================================================
+\section{Idempotence and Consistency Analysis}\label{sec:idempotence}
+
+\subsection{Experiment}
+After run~1, Query~A and Query~B were restarted with a \textbf{new checkpoint} and
+\code{TRIGGER\_MODE = available\_now}. They re-read \code{atc.telemetry.raw} from offset~0. This is the worst
+case, equivalent to losing all checkpoints or deliberately reprocessing everything. Result
+(\code{idempotence.json}): \textbf{\code{idempotent: true}}.
+
+\begin{table}[htbp]
+  \centering\small
+  \caption{Idempotence validation (\code{idempotence.json}): database stable keys and Kafka topic sizes
+           before and after a full replay with a fresh checkpoint.}
+  \label{tab:idempotence}
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    PostgreSQL key & Before & After & $\Delta$ \\
+    \midrule
+    \code{positions} & 3{,}601 & 3{,}601 & 0 \\
+    \code{positions\_distinct\_event\_id} & 3{,}601 & 3{,}601 & 0 \\
+    \code{positions\_late} & 1 & 1 & 0 \\
+    \code{metric\_windows} & 75 & 75 & 0 \\
+    \code{metrics\_checksum} & 3{,}599 & 3{,}599 & 0 \\
+    \code{alerts} & 8 & 8 & 0 \\
+    \code{dlq} & 16 & 16 & 0 \\
+    \code{batches} (audit only, not a stable key) & 58 & 61 & +3 \\
+    \midrule
+    Kafka topic & Before & After & $\Delta$ \\
+    \midrule
+    \code{atc.telemetry.raw} (input) & 3{,}696 & 3{,}696 & 0 \\
+    \code{atc.telemetry.dlq} (egress) & 16 & 32 & +16 \\
+    \code{atc.alerts} (egress) & 35 & 43 & +8 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=\linewidth]{figures/idempotence_comparison.pdf}
+  \caption{Full replay with a fresh checkpoint. Left: the seven PostgreSQL stable keys are unchanged
+           ($\Delta = 0$). Right: the input topic is unchanged, while the at-least-once egress topics receive
+           copies (DLQ 16$\to$32, alerts 35$\to$43).}
+  \label{fig:idempotence}
+\end{figure}
+
+\subsection{Analysis}
+The experiment separates two consistency guarantees.
+\begin{itemize}
+  \item \textbf{PostgreSQL sinks: effectively exactly-once.} \code{foreachBatch} gives at-least-once
+        execution, but every write is idempotent. Positions and the DLQ table use \code{DO NOTHING} on natural
+        keys; windows and alerts use upserts with deterministic keys. The windows also have deterministic
+        values, because of the replay-stable lateness filter and the duplicate-insensitive aggregates. All
+        seven stable keys have $\Delta = 0$, \code{metrics\_checksum} included.
+  \item \textbf{Kafka egress: at-least-once.} Spark's Kafka sink is not transactional, so a replay
+        re-publishes the 16 DLQ records (16$\to$32) and one message per consolidated alert (35$\to$43,
+        i.e.\ +8), consistent with a single aggregation pass over the whole history. This is a deliberate
+        trade-off: consumers deduplicate by original \code{(partition, offset)} for the DLQ and by
+        \code{alert\_id} for alerts.
+  \item \textbf{Audit rows grow by design} (58$\to$61). Each execution is recorded under its own
+        \code{run\_id}. This is what makes replays observable.
+\end{itemize}
+The input topic is unchanged (3{,}696$\to$3{,}696). The replay read the topic again without writing to it.
+
+% =====================================================================================================
+\section{Limitations, Threats to Validity and Oral Defense Q\&A}
+
+\subsection{Limitations}
+\begin{itemize}
+  \item \textbf{Approximate count.} \code{metrics\_checksum} = 3{,}599 for 3{,}600 on-time positions
+        (3{,}601 minus 1 late). Each position belongs to exactly one window, so an exact count would give
+        3{,}600. The gap of 1 (0.03\,\%) is consistent with the approximation of
+        \code{approx\_count\_distinct} (HyperLogLog++), and not with data loss: no rows were dropped by the
+        watermark and no window was contaminated. \code{n\_msgs} is therefore an estimate. A stable checksum
+        shows that reprocessing gives the same result; it does not prove the count is exact.
+  \item \textbf{Finality stalls when input stops.} Only 30 of 75 windows were final. The last recorded
+        watermark was 17:10:32.065~UTC, so only the windows ending at 17:09 and 17:10 were final
+        (2 $\times$ 15 aircraft). After the producer stopped, no new event time arrived and the watermark could
+        not advance. Spark has no idle-source timeout for this case. The remaining 45 windows are correct but
+        provisional.
+  \item \textbf{\code{rows\_dropped\_by\_watermark} = 0 does not demonstrate watermark dropping.} Late records
+        are removed by the \code{is\_late} filter before the watermark, so the counter only shows that no
+        \emph{on-time} record was lost. A dedicated test with records between the watermark and the lateness
+        bound would be needed to exercise dropping itself.
+  \item \textbf{Latency.} The p95 of 16.8\,s on a shared Colab VM exceeds the 15\,s objective. Batch cost, not
+        data volume, dominates.
+  \item \textbf{Environment differences.} Colab ran PostgreSQL without TimescaleDB and a lateness bound of
+        120\,s (the Docker default is 300\,s). The Docker Compose stack was not part of this run.
+\end{itemize}
+
+\subsection{Threats to validity}
+\begin{itemize}
+  \item \textbf{Single run, small scale.} One execution, 15 aircraft, 240\,s of production, 3{,}696 records.
+        The latency percentiles depend on the environment and are not a benchmark.
+  \item \textbf{Synthetic data.} The simulator's physics, anomaly mix and fault rates are design choices;
+        real ADS-B noise could produce false altitude alerts.
+  \item \textbf{Self-built oracle.} The validation script and the injector come from the same authors. The
+        1:1 mapping between injected variants and DLQ reasons, and the agreement between the 35 alert
+        emissions in \code{batch\_audit.csv} and the 35 messages in \code{atc.alerts}, give independent
+        cross-checks.
+\end{itemize}
+
+\subsection{Oral defense Q\&A}
+\begin{description}[style=nextline,leftmargin=1.2em,labelindent=0pt,font=\normalfont\bfseries]
+  \item[Q1. Why only 30 of 75 windows final, and is that a bug?]
+    No. A window is final once the watermark passes its end. The watermark is the maximum event time seen
+    minus 120\,s. When the producer stopped, it stayed at 17:10:32.065, so only the 30 windows ending at 17:09
+    and 17:10 were sealed. With continuous input, every window becomes final about 3 minutes after it starts
+    (1-minute window plus 120\,s lateness).
+  \item[Q2. \code{rows\_dropped\_by\_watermark} = 0: so how was the late event handled?]
+    Before the watermark. Lateness is defined as broker \code{LogAppendTime} minus event time, and records over
+    the bound are filtered out of the aggregation path but stored with \code{is\_late = true}. The 10-minute
+    event was flagged (lag 600{,}148\,ms) and contaminated no window. Relying on the watermark alone would make
+    replays order-dependent: in a fresh replay the first batch has no watermark and would include it.
+  \item[Q3. 35 alerts or 8 alerts, which is it?]
+    Both, at different levels. Thirty-five is the number of alert emissions: update mode re-emits an alert each
+    time its window is updated, which is what \code{batch\_audit.csv} counts and what \code{atc.alerts}
+    received. Eight is the number of distinct alerts after the upsert on
+    $\text{\code{alert\_id}} = \operatorname{hash}(\text{\code{icao24}} \mid \text{type} \mid \text{\code{window\_start}})$.
+    The 8 split into \code{SQUAWK\_7700}~$\times$4, \code{SQUAWK\_7600}~$\times$2, \code{SQUAWK\_7500}~$\times$1
+    and \code{ALTITUDE\_EXCURSION}~$\times$1.
+  \item[Q4. What if it runs twice?]
+    The database does not change. We tested the worst case, a new checkpoint re-reading from offset~0: all
+    seven stable counts had $\Delta = 0$. The Kafka output topics do receive copies (DLQ 16$\to$32, alerts
+    35$\to$43). Spark's Kafka sink is at-least-once, so consumers must deduplicate by key.
+  \item[Q5. Why is \code{metrics\_checksum} 3{,}599 and not 3{,}601?]
+    Two separate effects. First, one of the 3{,}601 positions is the late event, which is excluded from windows
+    by design, leaving 3{,}600. Second, \code{n\_msgs} uses \code{approx\_count\_distinct}, chosen because
+    duplicates cannot inflate it. The remaining gap of 1 is consistent with that approximation, and the
+    checksum is identical after replay.
+  \item[Q6. Why not Flink, or exactly-once Kafka transactions?]
+    Flink would cut latency but adds operational weight beyond a zero-cost student setup, and its Python API is
+    less mature. Spark's Kafka sink has no transactional mode. Idempotent keyed upserts give exactly-once
+    \emph{effects} where it matters, in the system of record, and we make the at-least-once boundary explicit.
+  \item[Q7. Is the data personal?]
+    Not with the default simulator, whose identifiers and callsigns are fictitious. With real OpenSky data,
+    \code{icao24} together with a position can identify an aircraft's owner, which is indirectly personal data
+    under GDPR. Mitigations: data minimisation; an optional keyed-HMAC pseudonymisation of \code{icao24}, with
+    the callsign dropped; limited retention (7 days for positions, 30 days for aggregates); no secrets in code.
+\end{description}
+
+% =====================================================================================================
+\section*{Reproducibility}
+\addcontentsline{toc}{section}{Reproducibility}
+\begin{lstlisting}[language=bash]
+docker compose up -d --build            # local stack (Kafka, TimescaleDB, Spark, Streamlit)
+python scripts/validate_pipeline.py     # checks + metrics export
+pytest -q                               # unit and Spark transformation tests
+python scripts/generate_report_figures.py   # figures of this report, from docs/runs/run1-bad5a0/
+\end{lstlisting}
+In Colab, run \code{notebooks/atc\_pipeline\_colab.ipynb} from top to bottom. The artifacts of the run
+reported here are in \code{docs/runs/run1-bad5a0/}.
+
+\end{document}

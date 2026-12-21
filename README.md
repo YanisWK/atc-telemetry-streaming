@@ -19,7 +19,8 @@ producteur Python ──► Kafka atc.telemetry.raw ──► Spark Structured S
                                                           └─► alerts + atc.alerts
 ```
 
-Documentation : [schémas des messages, topics et tables](docs/SCHEMAS.md) · [design doc](DESIGN_DOC.md).
+Documentation : [schémas des messages, topics et tables](docs/SCHEMAS.md) · [design doc](DESIGN_DOC.md) ·
+[rapport (EN)](docs/report.md) · [artefacts du run de référence `run1-bad5a0`](docs/runs/run1-bad5a0/).
 
 ---
 

@@ -192,7 +192,106 @@ Conséquences pour passer à l'échelle :
 | Topics de sortie Kafka (`atc.telemetry.dlq`, `atc.alerts`) | **doublons possibles** (au-moins-une-fois) | assumé : les consommateurs dédupliquent par `(partition, offset)` d'origine pour la DLQ, par `alert_id` pour les alertes |
 | Deux instances du job en parallèle sur le **même** checkpoint | **à proscrire** | risque de corruption du checkpoint. Les tables resteraient cohérentes grâce à l'idempotence, mais l'orchestration (un seul conteneur `spark`, `restart: unless-stopped`) doit garantir une instance unique. |
 
-## 8. Risques et suites
+## 8. Run Results (`run1-bad5a0`)
+
+Exécution complète du notebook dans Google Colab (mode `embedded` : Kafka 3.8.1 KRaft, PostgreSQL sans
+TimescaleDB, Spark 3.5.3 en `local[*]`). Les artefacts sont archivés dans
+[`docs/runs/run1-bad5a0/`](docs/runs/run1-bad5a0/) : `metrics.json`, `idempotence.json`, CSV, manifeste des
+injections et notebook exécuté. Les 9 contrôles de `validate_pipeline.py` sont **PASS** (8 bloquants, 1 informatif).
+Les tests unitaires de la cellule 9 donnent **18 passed**, y compris le test de la requête streaming.
+
+**Paramètres du run** (cellule 1 du notebook, différents des défauts Docker) : 15 avions, producteur pendant
+240 s, `ALLOWED_LATENESS_S = 120` (watermark et seuil « en retard »), trigger de 5 s.
+
+| Mesure | Valeur | Source |
+|---|---|---|
+| Messages dans `atc.telemetry.raw` | 3 696 = 3 601 positions uniques + 79 doublons + 16 invalides | `idempotence.json` (`kafka_before`), `injections.jsonl` |
+| Positions stockées | **3 601**, dont **3 601** `event_id` distincts, **15** avions | `metrics.json` |
+| Doublons injectés | **79**, tous retrouvés une seule fois en base | `metrics.json` (checks) |
+| Événement à +10 min | **1** injecté, **1** marqué `is_late` (retard mesuré de 600 148 ms), **0** fenêtre contaminée | `metrics.json`, `injections.jsonl` |
+| `rows_dropped_by_watermark` | **0** | `metrics.json`, `query_progress.csv` |
+| Fenêtres d'1 min | **75** (15 avions × 5 minutes), dont **30** finales | `metrics.json` |
+| `metrics_checksum` (Σ `n_msgs`) | **3 599** | `metrics.json` |
+| DLQ | **16/16** invalides, **7** raisons distinctes | `metrics.json`, `dlq_by_reason.csv` |
+| Alertes | **8** alertes consolidées, pour **35** émissions cumulées | `alerts.csv`, `batch_audit.csv` |
+| Micro-batches audités | **58** = 32 `positions_dlq` + 26 `metrics_alerts` | `batch_audit.csv` |
+| Durée médiane d'un batch | `positions_dlq` **7 647,5 ms**, `metrics_alerts` **7 851,5 ms** | `batch_audit.csv` (`duration_ms`) |
+| Latence Kafka → base (`ingest_to_db_ms`, positions à l'heure) | p50 **10 559,3 ms**, p95 **16 752,8 ms**, p99 **21 130,7 ms** | `metrics.json` |
+
+**DLQ : correspondance exacte entre variantes injectées et raisons.**
+
+| Variante injectée | Raison DLQ | n |
+|---|---|---|
+| `altitude_as_text` | `MISSING_OR_INVALID_TYPE:altitude_ft` | 3 |
+| `bad_icao24` | `INVALID_ICAO24` | 3 |
+| `bad_squawk` | `INVALID_SQUAWK` | 2 |
+| `truncated_json` | `MALFORMED_JSON` | 2 |
+| `wrong_schema_version` | `UNSUPPORTED_SCHEMA_VERSION` | 2 |
+| `lat_out_of_range` | `OUT_OF_RANGE:lat` | 2 |
+| `missing_lat` | `MISSING_OR_INVALID_TYPE:lat` | 2 |
+
+**Alertes : 8 consolidées.**
+
+| Type | n | Avions / fenêtres |
+|---|---|---|
+| `SQUAWK_7700` | 4 | SIM100 (anomalie programmée à t+20 s) sur 2 fenêtres, SIM111 (anomalie aléatoire à t+183 s) sur 2 fenêtres |
+| `SQUAWK_7600` | 2 | SIM102, 2 fenêtres |
+| `SQUAWK_7500` | 1 | SIM103, 1 fenêtre |
+| `ALTITUDE_EXCURSION` | 1 | SIM101. Déclenchée par le taux vertical (8 000 ft/min ≥ 6 000) et non par le delta d'altitude (1 800 ft < 3 000), car l'avion partait de 3 800 ft et le simulateur plafonne la descente à 2 000 ft. |
+
+Les **35 émissions** correspondent à la somme de `n_alerts` sur les 26 batches de `metrics_alerts`. En mode
+*update*, chaque batch qui met à jour une fenêtre réémet ses alertes. L'upsert sur `alert_id` les consolide en
+**8 lignes**. Le topic `atc.alerts` contenait d'ailleurs exactement 35 messages avant le rejeu.
+
+**Lecture des chiffres.**
+
+- **`metrics_checksum = 3 599` pour 3 600 positions à l'heure** (3 601 − 1 tardive). Chaque position appartient à
+  exactement une fenêtre : un comptage exact donnerait 3 600. L'écart de 1 (0,03 %) vient très probablement
+  d'`approx_count_distinct` (HyperLogLog++), choisi parce qu'il ignore les doublons. Aucune perte n'est en cause :
+  `rows_dropped_by_watermark = 0` et aucune fenêtre n'est contaminée. Le checksum reste un bon témoin de
+  stabilité (identique après rejeu), mais pas un compteur exact.
+- **`rows_dropped_by_watermark = 0`** : c'est attendu. L'événement à +10 min est écarté par le filtre `is_late`
+  *avant* le watermark (choix de conception, section 3) ; le watermark ne le voit donc jamais. Ce compteur montre
+  surtout qu'aucun événement à l'heure n'a été perdu.
+- **30/75 fenêtres finales** : le dernier watermark enregistré vaut 17:10:32.065 UTC. Les fenêtres terminées à
+  17:09 et 17:10 (2 × 15 = 30) sont finales ; les 45 suivantes restent provisoires, car le producteur s'est arrêté
+  et le watermark n'avance plus sans données. C'est la limite décrite dans *When is it final?*.
+- **Σ `n_written` de `positions_dlq` = 3 620 pour 3 601 lignes** (`batch_audit.csv`) : 19 doublons sont arrivés dans un autre
+  micro-batch que leur original, donc la déduplication intra-batch ne pouvait pas les voir. C'est la clé primaire
+  `(event_id, event_time)` qui les a absorbés : l'idempotence du sink est indispensable, pas décorative.
+- **Latence** : la médiane de `trigger_ms` (8 321 ms pour `positions_dlq`, 9 045,5 ms pour `metrics_alerts`,
+  `query_progress.csv`) dépasse l'intervalle de 5 s. Les micro-batches s'enchaînent donc sans pause sur la VM
+  Colab, et la latence observée (p95 16,8 s) dépasse l'objectif de 15 s de la section 1 pour cet environnement.
+- **État Spark** : 60 lignes d'état au maximum pour `metrics_alerts` (`query_progress.csv`), conforme à
+  l'estimation « petit et borné par le watermark ».
+
+### Idempotence Validation
+
+Rejeu complet après le run 1 (cellule 14) : **nouveau checkpoint**, relecture de `atc.telemetry.raw` depuis
+l'offset 0, `TRIGGER_MODE = available_now`. Résultat (`idempotence.json`) : **`idempotent: true`**.
+
+| Clé | Avant | Après | Δ |
+|---|---|---|---|
+| `positions` | 3 601 | 3 601 | 0 |
+| `positions_distinct_event_id` | 3 601 | 3 601 | 0 |
+| `positions_late` | 1 | 1 | 0 |
+| `metric_windows` | 75 | 75 | 0 |
+| `metrics_checksum` | 3 599 | 3 599 | 0 |
+| `alerts` | 8 | 8 | 0 |
+| `dlq` | 16 | 16 | 0 |
+| `batches` (audit, hors `stable_keys`) | 58 | 61 | +3 |
+
+| Topic Kafka | Avant | Après | Lecture |
+|---|---|---|---|
+| `atc.telemetry.raw` | 3 696 | 3 696 | entrée relue, jamais réécrite |
+| `atc.telemetry.dlq` | 16 | 32 | les 16 invalides sont republiés : sortie au-moins-une-fois |
+| `atc.alerts` | 35 | 43 | +8, soit une émission par alerte consolidée : cohérent avec un rejeu `availableNow` qui agrège tout l'historique en un seul passage, au lieu de 26 mises à jour successives |
+
+Toutes les tables PostgreSQL (les 7 `stable_keys`) sont identiques : sorties idempotentes. Les topics de sortie
+Kafka reçoivent des copies : c'est le compromis *au-moins-une-fois* assumé dans *What if it runs twice?*. Les
+consommateurs dédupliquent par `(partition, offset)` d'origine pour la DLQ, par `alert_id` pour les alertes.
+
+## 9. Risques et suites
 
 - Faux positifs d'altitude sur des données réelles bruitées : lisser sur 2 fenêtres ou exiger 2 messages consécutifs.
 - Persistance d'une urgence : aujourd'hui une alerte par fenêtre d'1 min. On pourrait regrouper en « incident »

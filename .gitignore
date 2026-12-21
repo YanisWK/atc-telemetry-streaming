@@ -25,3 +25,15 @@ Thumbs.db
 .coverage
 coverage.xml
 *.egg-info/
+
+# Sorties brutes de run (Colab/Docker) : seuls les artefacts curés de docs/runs/ sont versionnés
+atc_outputs/
+atc_outputs.zip
+logs/
+*.log
+*.log.*
+*.gz
+*.tgz
+kraft-combined-logs/
+ivy2/
+.ivy2/

@@ -1,0 +1,101 @@
+{"type": "DUPLICATE", "emitted_at_ms": 1797872915639, "event_id": "91ca7a07-ab27-59e0-8a5b-896f19527ef9", "icao24": "a1b03b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872918642, "event_id": "85cf053a-7a29-51da-b211-3257b06e2f36", "icao24": "a1b03b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872920644, "event_id": "beec5f4c-3765-5ee5-90b0-cad45f5148a4", "icao24": "a1b035"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872922647, "event_id": "3bc44542-e954-5221-9a89-9c1730f17e16", "icao24": "a1b03b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872922647, "event_id": "6647e25a-63ef-597c-889c-a2e790b1859b", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872923653, "event_id": "df73b334-34d4-5ac2-8cb3-853daf53b037", "icao24": "a1b04e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872925655, "event_id": "f5ea9935-b285-5e99-bc98-94ef5662a31d", "icao24": "a1b05b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872927658, "event_id": "20d51207-dc73-58bc-972c-29d887edd830", "icao24": "a1b00b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872927658, "event_id": "8eb0a857-1629-5a75-8de3-3a4513a587f4", "icao24": "a1b028"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872927658, "event_id": "c89fd530-9d29-5ce5-a0f7-9c553a08f41a", "icao24": "a1b02e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872928658, "event_id": "0391e091-d669-5e18-8126-7bdb790c09ec", "icao24": "a1b058"}
+{"type": "ANOMALY", "kind": "SQUAWK_7700", "icao24": "a1b005", "callsign": "SIM100", "at_s": 20.0, "duration_s": 60, "emitted_at_ms": 1797872932660}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872933660, "event_id": "61bf6abd-6b39-5c2e-bcac-2595552a83a3", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872934661, "event_id": "d5c36084-fb7e-5b31-b77d-64d1446275ce", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872934661, "event_id": "52f338cf-b174-5b09-a197-612702319555", "icao24": "a1b062"}
+{"type": "INVALID", "emitted_at_ms": 1797872936675, "variant": "altitude_as_text", "expected_reason": "MISSING_OR_INVALID_TYPE:altitude_ft", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872937679, "event_id": "78cdc5bb-678a-5a0b-8a3c-a8b2e8d98d55", "icao24": "a1b03b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872940680, "event_id": "a91a70b8-5c9f-5902-93ec-2fa062fcfbf2", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872943681, "event_id": "85962edb-4c13-5eb5-a219-47e365c3f52b", "icao24": "a1b05b"}
+{"type": "ANOMALY", "kind": "RAPID_DESCENT", "icao24": "a1b00b", "callsign": "SIM101", "at_s": 35.0, "duration_s": 25, "emitted_at_ms": 1797872947692}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872948697, "event_id": "20200f49-1269-5969-b8b5-b812a0496cd7", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872948697, "event_id": "b731b8d1-0c22-52a2-a624-cace78468ff9", "icao24": "a1b028"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872948697, "event_id": "9fd93f84-ad11-5402-affc-6d6e498beefa", "icao24": "a1b058"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872949697, "event_id": "53c204ec-0f4c-513b-ba02-d51914a0c04a", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872955707, "event_id": "2785d4f8-6213-547b-a6ec-4d87fe818601", "icao24": "a1b028"}
+{"type": "LATE", "emitted_at_ms": 1797872957711, "event_id": "74d7765f-7dc8-5d5b-bbb6-3287802ee273", "icao24": "a1b01e", "event_time_ms": 1797872357563, "lateness_min": 10.0}
+{"type": "INVALID", "emitted_at_ms": 1797872958711, "variant": "bad_icao24", "expected_reason": "INVALID_ICAO24", "icao24": "a1b05b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872959713, "event_id": "b4ff6742-de71-504c-b8b9-c4d99667ebc1", "icao24": "a1b03b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872967738, "event_id": "08de0572-68d6-51ba-9f32-a43b96677b5a", "icao24": "a1b058"}
+{"type": "ANOMALY", "kind": "SQUAWK_7600", "icao24": "a1b00e", "callsign": "SIM102", "at_s": 60.0, "duration_s": 45, "emitted_at_ms": 1797872972748}
+{"type": "INVALID", "emitted_at_ms": 1797872973748, "variant": "bad_squawk", "expected_reason": "INVALID_SQUAWK", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872974752, "event_id": "42a25e34-1ad1-52d9-aa2f-1cfcbd61d43a", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872981759, "event_id": "fe12a1f6-c109-5c8d-8abe-156e85f92dae", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872982761, "event_id": "ecef0da7-6cf7-56cc-af24-74b0bd678c86", "icao24": "a1b01a"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872983761, "event_id": "7c43a2aa-e5b5-5328-ae78-acfc607b1388", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872985764, "event_id": "abc2d11a-c2b8-5533-b3d5-243adcfa2af6", "icao24": "a1b01e"}
+{"type": "INVALID", "emitted_at_ms": 1797872989765, "variant": "lat_out_of_range", "expected_reason": "OUT_OF_RANGE:lat", "icao24": "a1b042"}
+{"type": "INVALID", "emitted_at_ms": 1797872994779, "variant": "missing_lat", "expected_reason": "MISSING_OR_INVALID_TYPE:lat", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797872997786, "event_id": "db6e50b1-4a34-58ca-816a-64c935aa8ac1", "icao24": "a1b058"}
+{"type": "ANOMALY", "kind": "SQUAWK_7500", "icao24": "a1b01a", "callsign": "SIM103", "at_s": 90.0, "duration_s": 30, "emitted_at_ms": 1797873002792}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873003792, "event_id": "ce9b7b5c-2d02-5f12-b84e-be7d05ece1a7", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873008801, "event_id": "228ceabd-11dd-569c-84d7-053601b5cdce", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873010806, "event_id": "c852f3e7-caa7-5967-96d2-9a56764bf1e7", "icao24": "a1b005"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873011808, "event_id": "1908899a-d81d-5ecf-8c1c-b1dd3634e281", "icao24": "a1b01a"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873016817, "event_id": "825fb432-cf57-5ece-b755-29bbc3796690", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873017818, "event_id": "1723ee32-261c-53e1-a5fe-4212308f6322", "icao24": "a1b01a"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873022830, "event_id": "8fb84a53-067c-50e1-81a5-fce2381885fa", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873023830, "event_id": "3ba00b41-2119-543a-af9c-82d99cea26d5", "icao24": "a1b028"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873023830, "event_id": "fd41980e-a494-52ec-b213-a1450d0b2260", "icao24": "a1b058"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873028861, "event_id": "596d290e-cb41-563c-8ce6-2b88db72cf81", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873033870, "event_id": "b0a12947-a005-56d0-850d-d8b9fda90284", "icao24": "a1b035"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873035873, "event_id": "8e78c935-ce7a-573c-beb3-f0bde13360c0", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873035873, "event_id": "a71e26a5-536b-56a9-8652-25d3d5d20f14", "icao24": "a1b04e"}
+{"type": "INVALID", "emitted_at_ms": 1797873038881, "variant": "truncated_json", "expected_reason": "MALFORMED_JSON", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873038881, "event_id": "35f25346-99cd-566d-956a-d4e4598782db", "icao24": "a1b062"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873039885, "event_id": "ad6a8aba-a777-542c-8c1c-31acd6d38d13", "icao24": "a1b04e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873040886, "event_id": "8de85f9b-cd4b-5234-83ef-7021c03e2929", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873043894, "event_id": "f1889a92-28c2-5a91-9a2b-46ec3e7c4638", "icao24": "a1b028"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873046896, "event_id": "0475c8fd-7d06-5a85-abae-d57cc333a6bb", "icao24": "a1b02e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873048903, "event_id": "b66583c3-1600-590f-9228-797e33491384", "icao24": "a1b00b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873060922, "event_id": "4fcf5901-4b4b-5dd8-b0aa-db7089c3d2de", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873060922, "event_id": "74a6b0cd-f7a5-5b0f-9a4c-516eafa040c5", "icao24": "a1b028"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873067926, "event_id": "eb9a8b86-3948-5903-9db0-5f9b480bf555", "icao24": "a1b042"}
+{"type": "INVALID", "emitted_at_ms": 1797873071937, "variant": "wrong_schema_version", "expected_reason": "UNSUPPORTED_SCHEMA_VERSION", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873077949, "event_id": "d698df09-b296-5aac-b1a8-61e84a045be9", "icao24": "a1b03b"}
+{"type": "INVALID", "emitted_at_ms": 1797873077949, "variant": "altitude_as_text", "expected_reason": "MISSING_OR_INVALID_TYPE:altitude_ft", "icao24": "a1b05b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873078949, "event_id": "9757430b-9697-56b2-9142-183bdef5e471", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873079949, "event_id": "66efc070-7083-5a09-bb79-715621388177", "icao24": "a1b05b"}
+{"type": "INVALID", "emitted_at_ms": 1797873081949, "variant": "bad_icao24", "expected_reason": "INVALID_ICAO24", "icao24": "a1b03b"}
+{"type": "INVALID", "emitted_at_ms": 1797873083956, "variant": "bad_squawk", "expected_reason": "INVALID_SQUAWK", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873083956, "event_id": "9e49398a-1d8b-5106-8182-070ade16fa3a", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873088965, "event_id": "63b24da2-2b37-503b-a528-1df3f0703f19", "icao24": "a1b00b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873089966, "event_id": "f6e756eb-7281-577a-97c0-ec75c2b6225f", "icao24": "a1b00e"}
+{"type": "INVALID", "emitted_at_ms": 1797873089966, "variant": "lat_out_of_range", "expected_reason": "OUT_OF_RANGE:lat", "icao24": "a1b01a"}
+{"type": "INVALID", "emitted_at_ms": 1797873090966, "variant": "missing_lat", "expected_reason": "MISSING_OR_INVALID_TYPE:lat", "icao24": "a1b01e"}
+{"type": "ANOMALY", "kind": "SQUAWK_7700", "icao24": "a1b04e", "callsign": "SIM111", "at_s": 183.0, "duration_s": 55.838133683753625, "emitted_at_ms": 1797873095975}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873097976, "event_id": "185e2409-56ab-5166-aab1-d1ed5efe9c6a", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873098976, "event_id": "121d626c-a4f6-5b41-879b-b6ba08040824", "icao24": "a1b04c"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873105992, "event_id": "a856b6f4-a499-560e-b71b-9f8e1757900c", "icao24": "a1b02e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873108996, "event_id": "15f979bf-b5b5-5b57-9cfa-32dc545ce3c0", "icao24": "a1b02e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873111001, "event_id": "121aec9e-609c-5c5d-9148-2d8a62ba4579", "icao24": "a1b03b"}
+{"type": "INVALID", "emitted_at_ms": 1797873112001, "variant": "truncated_json", "expected_reason": "MALFORMED_JSON", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873114001, "event_id": "2a2f0bec-f576-5059-8a96-0bdc56b2358f", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873120027, "event_id": "fa492a76-9259-5101-8c39-8efd71d50da8", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873124032, "event_id": "9d311294-34a3-52a5-8448-a792d8daecf4", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873125036, "event_id": "82df3389-1ccd-58f9-9228-dcca4ee88bef", "icao24": "a1b062"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873126037, "event_id": "517b6c42-7db7-5d6f-93b8-2528cd05ee74", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873130039, "event_id": "f400340b-4807-5ac8-ae7c-2e6e986765cf", "icao24": "a1b042"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873132042, "event_id": "555903dd-529c-5c78-ad90-98fc683e9a27", "icao24": "a1b062"}
+{"type": "INVALID", "emitted_at_ms": 1797873138049, "variant": "wrong_schema_version", "expected_reason": "UNSUPPORTED_SCHEMA_VERSION", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873138049, "event_id": "a6186541-31b8-5785-84ba-12202726ac87", "icao24": "a1b058"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873139049, "event_id": "b7527947-0cea-5962-b7c7-73c18f5e6ea5", "icao24": "a1b01e"}
+{"type": "INVALID", "emitted_at_ms": 1797873142050, "variant": "altitude_as_text", "expected_reason": "MISSING_OR_INVALID_TYPE:altitude_ft", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873147062, "event_id": "a03c9fd8-ebd1-5a3c-bce2-5dfb0bd9b166", "icao24": "a1b03b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873147062, "event_id": "3ee43806-5461-5790-9cb0-bee3c3c85b2f", "icao24": "a1b058"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873148062, "event_id": "5204d267-9b43-53a0-98e7-a84191424659", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873148062, "event_id": "927aedc1-ddf5-5811-9c7e-3bed08887c62", "icao24": "a1b01a"}
+{"type": "INVALID", "emitted_at_ms": 1797873148062, "variant": "bad_icao24", "expected_reason": "INVALID_ICAO24", "icao24": "a1b01e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873148062, "event_id": "c5a0cc48-cfdb-52e2-b792-6051c0f0bdd1", "icao24": "a1b05b"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873149064, "event_id": "6185fc5c-69af-553a-9b0d-10949a479d67", "icao24": "a1b00e"}
+{"type": "DUPLICATE", "emitted_at_ms": 1797873151065, "event_id": "d5348d58-dd9a-5740-a9fb-c0a9caa0248e", "icao24": "a1b00b"}

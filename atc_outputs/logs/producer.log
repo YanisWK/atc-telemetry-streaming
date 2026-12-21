@@ -1,0 +1,32 @@
+2026-12-21 17:08:32,637 INFO atc_producer: démarrage : source=sim topic=atc.telemetry.raw bootstrap=localhost:9092
+2026-12-21 17:08:32,640 INFO atc_producer: t=  0s émis={'NORMAL': 15}
+%4|1797872913.156|GETPID|atc-telemetry-producer#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker localhost:9092/1: Broker: Coordinator load in progress: retrying
+2026-12-21 17:08:42,656 INFO atc_producer: t= 10s émis={'NORMAL': 165, 'DUPLICATE': 3}
+2026-12-21 17:08:52,663 WARNING atc_producer: anomalie injectée : {'type': 'ANOMALY', 'kind': 'SQUAWK_7700', 'icao24': 'a1b005', 'callsign': 'SIM100', 'at_s': 20.0, 'duration_s': 60}
+2026-12-21 17:08:52,663 INFO atc_producer: t= 20s émis={'NORMAL': 315, 'DUPLICATE': 11}
+2026-12-21 17:09:02,684 INFO atc_producer: t= 30s émis={'NORMAL': 465, 'DUPLICATE': 16, 'INVALID': 1}
+2026-12-21 17:09:07,693 WARNING atc_producer: anomalie injectée : {'type': 'ANOMALY', 'kind': 'RAPID_DESCENT', 'icao24': 'a1b00b', 'callsign': 'SIM101', 'at_s': 35.0, 'duration_s': 25}
+2026-12-21 17:09:12,706 INFO atc_producer: t= 40s émis={'NORMAL': 615, 'DUPLICATE': 21, 'INVALID': 1}
+2026-12-21 17:09:22,722 INFO atc_producer: t= 50s émis={'NORMAL': 765, 'DUPLICATE': 23, 'INVALID': 2, 'LATE': 1}
+2026-12-21 17:09:32,749 WARNING atc_producer: anomalie injectée : {'type': 'ANOMALY', 'kind': 'SQUAWK_7600', 'icao24': 'a1b00e', 'callsign': 'SIM102', 'at_s': 60.0, 'duration_s': 45}
+2026-12-21 17:09:32,749 INFO atc_producer: t= 60s émis={'NORMAL': 915, 'DUPLICATE': 24, 'INVALID': 2, 'LATE': 1}
+2026-12-21 17:09:42,767 INFO atc_producer: t= 70s émis={'NORMAL': 1065, 'DUPLICATE': 25, 'INVALID': 3, 'LATE': 1}
+2026-12-21 17:09:52,769 INFO atc_producer: t= 80s émis={'NORMAL': 1215, 'DUPLICATE': 29, 'INVALID': 4, 'LATE': 1}
+2026-12-21 17:10:02,795 WARNING atc_producer: anomalie injectée : {'type': 'ANOMALY', 'kind': 'SQUAWK_7500', 'icao24': 'a1b01a', 'callsign': 'SIM103', 'at_s': 90.0, 'duration_s': 30}
+2026-12-21 17:10:02,795 INFO atc_producer: t= 90s émis={'NORMAL': 1365, 'DUPLICATE': 30, 'INVALID': 5, 'LATE': 1}
+2026-12-21 17:10:12,815 INFO atc_producer: t=100s émis={'NORMAL': 1515, 'DUPLICATE': 33, 'INVALID': 5, 'LATE': 1}
+2026-12-21 17:10:22,831 INFO atc_producer: t=110s émis={'NORMAL': 1665, 'DUPLICATE': 36, 'INVALID': 5, 'LATE': 1}
+2026-12-21 17:10:32,868 INFO atc_producer: t=120s émis={'NORMAL': 1815, 'DUPLICATE': 40, 'INVALID': 5, 'LATE': 1}
+2026-12-21 17:10:42,899 INFO atc_producer: t=130s émis={'NORMAL': 1965, 'DUPLICATE': 46, 'INVALID': 6, 'LATE': 1}
+2026-12-21 17:10:52,909 INFO atc_producer: t=140s émis={'NORMAL': 2115, 'DUPLICATE': 49, 'INVALID': 6, 'LATE': 1}
+2026-12-21 17:11:02,923 INFO atc_producer: t=150s émis={'NORMAL': 2265, 'DUPLICATE': 51, 'INVALID': 6, 'LATE': 1}
+2026-12-21 17:11:12,946 INFO atc_producer: t=160s émis={'NORMAL': 2415, 'DUPLICATE': 52, 'INVALID': 7, 'LATE': 1}
+2026-12-21 17:11:22,958 INFO atc_producer: t=170s émis={'NORMAL': 2565, 'DUPLICATE': 55, 'INVALID': 9, 'LATE': 1}
+2026-12-21 17:11:32,970 INFO atc_producer: t=180s émis={'NORMAL': 2715, 'DUPLICATE': 58, 'INVALID': 12, 'LATE': 1}
+2026-12-21 17:11:35,976 WARNING atc_producer: anomalie injectée : {'type': 'ANOMALY', 'kind': 'SQUAWK_7700', 'icao24': 'a1b04e', 'callsign': 'SIM111', 'at_s': 183.0, 'duration_s': 55.838133683753625}
+2026-12-21 17:11:42,987 INFO atc_producer: t=190s émis={'NORMAL': 2865, 'DUPLICATE': 60, 'INVALID': 12, 'LATE': 1}
+2026-12-21 17:11:53,002 INFO atc_producer: t=200s émis={'NORMAL': 3015, 'DUPLICATE': 63, 'INVALID': 13, 'LATE': 1}
+2026-12-21 17:12:03,030 INFO atc_producer: t=210s émis={'NORMAL': 3165, 'DUPLICATE': 65, 'INVALID': 13, 'LATE': 1}
+2026-12-21 17:12:13,048 INFO atc_producer: t=220s émis={'NORMAL': 3315, 'DUPLICATE': 69, 'INVALID': 13, 'LATE': 1}
+2026-12-21 17:12:23,053 INFO atc_producer: t=230s émis={'NORMAL': 3465, 'DUPLICATE': 72, 'INVALID': 15, 'LATE': 1}
+2026-12-21 17:12:33,066 INFO atc_producer: arrêt : {'NORMAL': 3600, 'DUPLICATE': 79, 'INVALID': 16, 'LATE': 1}

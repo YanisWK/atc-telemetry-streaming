@@ -1,0 +1,77 @@
+{
+  "generated_at": "2026-12-21T17:13:21.321648+00:00",
+  "counts": {
+    "positions": 3601,
+    "positions_distinct_event_id": 3601,
+    "positions_late": 1,
+    "aircraft": 15,
+    "metric_windows": 75,
+    "metric_windows_final": 30,
+    "metrics_checksum": 3599,
+    "alerts": 8,
+    "dlq": 16,
+    "batches": 58,
+    "rows_dropped_by_watermark": 0
+  },
+  "checks": [
+    {
+      "check": "positions ing\u00e9r\u00e9es",
+      "status": "PASS",
+      "detail": "3601 positions, 15 avions",
+      "blocking": true
+    },
+    {
+      "check": "aucun doublon stock\u00e9",
+      "status": "PASS",
+      "detail": "3601 lignes / 3601 event_id distincts",
+      "blocking": true
+    },
+    {
+      "check": "doublons inject\u00e9s d\u00e9dupliqu\u00e9s",
+      "status": "PASS",
+      "detail": "79 doublons inject\u00e9s, 79 retrouv\u00e9s, tous pr\u00e9sents une seule fois",
+      "blocking": true
+    },
+    {
+      "check": "\u00e9v\u00e9nement +10 min marqu\u00e9 en retard",
+      "status": "PASS",
+      "detail": "1/1 marqu\u00e9s is_late",
+      "blocking": true
+    },
+    {
+      "check": "\u00e9v\u00e9nement en retard exclu des fen\u00eatres",
+      "status": "PASS",
+      "detail": "0 fen\u00eatre(s) contamin\u00e9e(s)",
+      "blocking": true
+    },
+    {
+      "check": "messages invalides rout\u00e9s en DLQ",
+      "status": "PASS",
+      "detail": "16 en DLQ pour 16 inject\u00e9s",
+      "blocking": true
+    },
+    {
+      "check": "alertes attendues pr\u00e9sentes",
+      "status": "PASS",
+      "detail": "attendues ['ALTITUDE_EXCURSION', 'SQUAWK_7500', 'SQUAWK_7600', 'SQUAWK_7700'], obtenues ['ALTITUDE_EXCURSION', 'SQUAWK_7500', 'SQUAWK_7600', 'SQUAWK_7700']",
+      "blocking": true
+    },
+    {
+      "check": "micro-batches audit\u00e9s",
+      "status": "PASS",
+      "detail": "58 batches",
+      "blocking": true
+    },
+    {
+      "check": "fen\u00eatres finalis\u00e9es par le watermark",
+      "status": "PASS",
+      "detail": "30/75 fen\u00eatres finales",
+      "blocking": false
+    }
+  ],
+  "ingest_to_db_ms_p50_p95_p99": [
+    10559.328,
+    16752.78734999998,
+    21130.698999999997
+  ]
+}

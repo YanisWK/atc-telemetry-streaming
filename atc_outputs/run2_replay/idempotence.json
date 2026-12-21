@@ -1,0 +1,48 @@
+{
+  "before": {
+    "positions": 3601,
+    "positions_distinct_event_id": 3601,
+    "positions_late": 1,
+    "aircraft": 15,
+    "metric_windows": 75,
+    "metric_windows_final": 30,
+    "metrics_checksum": 3599,
+    "alerts": 8,
+    "dlq": 16,
+    "batches": 58,
+    "rows_dropped_by_watermark": 0
+  },
+  "after": {
+    "positions": 3601,
+    "positions_distinct_event_id": 3601,
+    "positions_late": 1,
+    "aircraft": 15,
+    "metric_windows": 75,
+    "metric_windows_final": 30,
+    "metrics_checksum": 3599,
+    "alerts": 8,
+    "dlq": 16,
+    "batches": 61,
+    "rows_dropped_by_watermark": 0
+  },
+  "kafka_before": {
+    "atc.telemetry.raw": 3696,
+    "atc.telemetry.dlq": 16,
+    "atc.alerts": 35
+  },
+  "kafka_after": {
+    "atc.telemetry.raw": 3696,
+    "atc.telemetry.dlq": 32,
+    "atc.alerts": 43
+  },
+  "stable_keys": [
+    "positions",
+    "positions_distinct_event_id",
+    "positions_late",
+    "metric_windows",
+    "metrics_checksum",
+    "alerts",
+    "dlq"
+  ],
+  "idempotent": true
+}

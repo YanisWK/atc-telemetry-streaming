@@ -1,0 +1,27 @@
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.ipynb_checkpoints/
+checkpoints/
+outputs/
+spark-warehouse/
+metastore_db/
+derby.log
+.vscode/
+.idea/
+
+# Variantes d'environnement & clés
+.env.*
+!.env.example
+*.key
+*.pem
+
+# OS & artefacts de tests/build
+.DS_Store
+Thumbs.db
+.coverage
+coverage.xml
+*.egg-info/

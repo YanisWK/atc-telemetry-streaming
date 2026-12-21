@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "atc/telemetry/v1",
+  "title": "AircraftTelemetry v1",
+  "description": "Un message = un état d'avion à un instant (event time). Valeur Kafka du topic atc.telemetry.raw, clé Kafka = icao24.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "event_id", "icao24", "event_time_ms",
+    "lat", "lon", "altitude_ft", "ground_speed_kt", "heading_deg",
+    "vertical_rate_fpm", "squawk"
+  ],
+  "properties": {
+    "schema_version":    { "type": "integer", "const": 1 },
+    "event_id":          { "type": "string", "format": "uuid", "description": "UUIDv5 déterministe de (icao24, event_time_ms) : identifiant de déduplication." },
+    "icao24":            { "type": "string", "pattern": "^[0-9a-f]{6}$", "description": "Adresse transpondeur 24 bits en hexadécimal minuscule. Clé de partitionnement." },
+    "callsign":          { "type": ["string", "null"], "maxLength": 8 },
+    "event_time_ms":     { "type": "integer", "minimum": 0, "description": "Instant de mesure à bord, epoch UTC en millisecondes (event time)." },
+    "lat":               { "type": "number", "minimum": -90, "maximum": 90 },
+    "lon":               { "type": "number", "minimum": -180, "maximum": 180 },
+    "altitude_ft":       { "type": "number", "minimum": -2000, "maximum": 60000, "description": "Altitude barométrique en pieds." },
+    "ground_speed_kt":   { "type": "number", "minimum": 0, "maximum": 1000 },
+    "heading_deg":       { "type": "number", "minimum": 0, "maximum": 360 },
+    "vertical_rate_fpm": { "type": "number", "minimum": -20000, "maximum": 20000 },
+    "squawk":            { "type": "string", "pattern": "^[0-7]{4}$", "description": "Code transpondeur octal. 7500 = détournement, 7600 = panne radio, 7700 = urgence générale." },
+    "on_ground":         { "type": "boolean", "default": false },
+    "source":            { "type": "string", "enum": ["sim", "replay", "opensky"] },
+    "seq":               { "type": "integer", "minimum": 0, "description": "Compteur par avion côté producteur (diagnostic des trous et du désordre)." }
+  }
+}

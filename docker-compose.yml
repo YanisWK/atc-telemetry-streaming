@@ -1,0 +1,146 @@
+# Stack locale, 100 % gratuite et open source : Kafka (KRaft) + TimescaleDB + Spark + Streamlit.
+# Démarrage : cp .env.example .env && docker compose up -d --build   (voir README.md)
+name: atc-telemetry
+
+x-pg-env: &pg-env
+  PG_HOST: timescaledb
+  PG_PORT: "5432"
+  PG_DB: ${POSTGRES_DB:-atc}
+  PG_USER: ${POSTGRES_USER:-atc}
+  PG_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+
+services:
+  kafka:
+    image: apache/kafka:3.8.1
+    hostname: kafka
+    user: "0"                           # le volume nommé est créé par root
+    ports:
+      - "9092:9092"                     # accès depuis l'hôte (producteur/notebook locaux)
+    environment:
+      CLUSTER_ID: ${KAFKA_CLUSTER_ID:-MkU3OEVBNTcwNTJENDM2Qk}   # UUID base64 (22 car.)
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"   # topics créés explicitement par kafka-init
+      KAFKA_LOG_RETENTION_HOURS: 168
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  kafka-init:
+    image: apache/kafka:3.8.1
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        set -e
+        T=/opt/kafka/bin/kafka-topics.sh; B=kafka:19092
+        $$T --bootstrap-server $$B --create --if-not-exists --topic atc.telemetry.raw --partitions 6 --replication-factor 1 --config retention.ms=604800000 --config message.timestamp.type=LogAppendTime
+        $$T --bootstrap-server $$B --create --if-not-exists --topic atc.telemetry.dlq --partitions 1 --replication-factor 1 --config retention.ms=2592000000
+        $$T --bootstrap-server $$B --create --if-not-exists --topic atc.alerts --partitions 3 --replication-factor 1 --config retention.ms=2592000000
+        $$T --bootstrap-server $$B --describe
+    restart: "no"
+
+  timescaledb:
+    image: timescale/timescaledb:2.17.2-pg16
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-atc}
+      POSTGRES_USER: ${POSTGRES_USER:-atc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD dans .env}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./sql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # TCP (-h 127.0.0.1) : le serveur temporaire de l'init n'écoute que sur socket, donc pas « sain » avant la fin de l'init
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  producer:
+    build: ./producer
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      KAFKA_BOOTSTRAP: kafka:19092
+      PRODUCER_SOURCE: ${PRODUCER_SOURCE:-sim}
+      SIM_AIRCRAFT: ${SIM_AIRCRAFT:-25}
+      INJECT_DUPLICATE_RATE: ${INJECT_DUPLICATE_RATE:-0.02}
+      INJECT_INVALID_RATE: ${INJECT_INVALID_RATE:-0.005}
+      INJECT_LATE_AFTER_S: ${INJECT_LATE_AFTER_S:-45}
+      INJECT_LATE_MINUTES: ${INJECT_LATE_MINUTES:-10}
+      INJECT_LATE_EVERY_S: ${INJECT_LATE_EVERY_S:-300}
+      INJECTION_MANIFEST: /app/outputs/injections.jsonl
+      REPLAY_FILE: /app/data/sample_replay.jsonl
+    volumes:
+      - ./data:/app/data:ro
+      - ./outputs:/app/outputs
+    restart: unless-stopped
+
+  spark:
+    build: ./spark
+    user: root                          # écriture dans les volumes checkpoint / ivy
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      timescaledb: { condition: service_healthy }
+    environment:
+      <<: *pg-env
+      KAFKA_BOOTSTRAP: kafka:19092
+      CHECKPOINT_DIR: /checkpoints
+      IVY_DIR: /opt/ivy
+      STARTING_OFFSETS: earliest
+      TRIGGER_INTERVAL: ${TRIGGER_INTERVAL:-5 seconds}
+      ALLOWED_LATENESS_S: ${ALLOWED_LATENESS_S:-300}
+      SCHEMA_SQL: /opt/atc/sql/init/01_schema.sql
+    volumes:
+      - ./spark:/opt/atc/spark:ro
+      - ./sql:/opt/atc/sql:ro
+      - spark-checkpoints:/checkpoints
+      - ivy-cache:/opt/ivy
+    ports:
+      - "4040:4040"                     # Spark UI
+    restart: unless-stopped
+
+  dashboard:
+    build: ./dashboard
+    depends_on:
+      timescaledb: { condition: service_healthy }
+    environment:
+      <<: *pg-env
+    ports:
+      - "8501:8501"
+    restart: unless-stopped
+
+  kafka-ui:                             # optionnel : docker compose --profile tools up -d kafka-ui
+    image: provectuslabs/kafka-ui:v0.7.2
+    profiles: ["tools"]
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:19092
+    ports:
+      - "8080:8080"
+
+volumes:
+  kafka-data:
+  pg-data:
+  spark-checkpoints:
+  ivy-cache:

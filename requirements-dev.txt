@@ -1,0 +1,6 @@
+-r producer/requirements.txt
+pytest>=8
+jsonschema>=4.21
+psycopg2-binary>=2.9,<3
+# Optionnel (tests Spark, nécessite Java 17) :
+# pyspark==3.5.3
